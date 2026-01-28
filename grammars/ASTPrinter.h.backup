@@ -1,0 +1,259 @@
+#pragma once
+
+// Assuming AST.h is included here, which defines all ast::* types
+#include "AST.h"
+#include <string>
+#include <sstream>
+#include <memory>
+#include <variant> // Required for LiteralExpression
+
+// Helper to define standard operator names for printing
+std::string binaryOpToString(ast::BinaryOp op);
+std::string unaryOpToString(ast::UnaryOp op);
+std::string builtinTypeToString(ast::BuiltinTypeKind kind);
+
+class ASTPrinter {
+private:
+
+    std::string printNode(const ast::Node* node, int level = 0) {
+        if (!node) return "(null)";
+        
+        // Use dynamic_cast (RTTI) to identify the concrete node type
+
+        // Core Structure
+        if (const auto* n = dynamic_cast<const ast::SourceFile*>(node)) return printSource(n, level);
+        if (const auto* n = dynamic_cast<const ast::FunctionDefinition*>(node)) return printFuncDef(n, level);
+        if (const auto* n = dynamic_cast<const ast::ArgumentDefinition*>(node)) return printArgDef(n);
+
+        // Statements (must derive from Statement)
+        if (const auto* n = dynamic_cast<const ast::VarDeclaration*>(node)) return printVarDecl(n);
+        if (const auto* n = dynamic_cast<const ast::ExpressionStatement*>(node)) return printExprStmt(n,level);
+        if (const auto* n = dynamic_cast<const ast::IfStatement*>(node)) return printIfStmt(n, level);
+        if (const auto* n = dynamic_cast<const ast::WhileStatement*>(node)) return printWhileStmt(n, level);
+        if (const auto* n = dynamic_cast<const ast::DoLoopStatement*>(node)) return printDoStmt(n, level);
+        if (const auto* n = dynamic_cast<const ast::BreakStatement*>(node)) return "(Break)";
+        if (const auto* n = dynamic_cast<const ast::Block*>(node)) return printBlock(n, level);
+
+        // Expressions (must derive from Expression)
+        if (const auto* n = dynamic_cast<const ast::LiteralExpression*>(node)) return printLiteral(n);
+        if (const auto* n = dynamic_cast<const ast::VarReferenceExpression*>(node)) return printVarRef(n);
+        if (const auto* n = dynamic_cast<const ast::BinaryExpression*>(node)) return printBinaryOp(n);
+        if (const auto* n = dynamic_cast<const ast::UnaryExpression*>(node)) return printUnaryOp(n);
+        if (const auto* n = dynamic_cast<const ast::FunctionCallExpression*>(node)) return printCall(n);
+
+        // Types (must derive from Node/Type)
+        if (const auto* n = dynamic_cast<const ast::Type*>(node)) return printType(n);
+
+        // Fallback
+        return "(UnknownNode)";
+    }
+    
+    // Helper to print all statements in a Block
+    std::string printBlock(const ast::Block* node, int level) {
+        std::stringstream strStream ;
+        for (const auto& item : node->statements) {
+            strStream << "\n" << indent(level + 1) <<"|--"<< printNode(item.get(), level + 1);
+        }
+        return strStream.str();
+    }
+    
+    std::string indent(int level) {
+        std::string s;
+        for (int i = 0; i < level; ++i) s += "    ";
+        return s;
+    }
+
+    // --- Core Structure Printers ---
+
+    std::string printSource(const ast::SourceFile* node, int level) {
+        std::stringstream strStream ;
+        strStream << "(Source";
+        
+        for (const auto& item : node->functions) {
+            strStream << "\n" << indent(level + 1) <<"|--"<< printNode(item.get(), level + 1);
+        }
+        strStream << ")";
+        return strStream.str();
+    }
+    
+    std::string printArgDef(const ast::ArgumentDefinition* node) {
+        return "(Arg " + node->name + " " + printNode(node->type.get()) + ")";
+    }
+    
+    std::string printFuncDef(const ast::FunctionDefinition* node, int level) {
+        std::stringstream strStream ;
+        strStream << "(FuncDef " << node->name;
+        
+        // Arguments
+        strStream << "\n" << indent(level + 1) << "(Args";
+        for(const auto& arg : node->args) {
+            // Note: AST.h defined args as a vector of *structs* (ArgumentDefinition), not shared_ptr
+            strStream << "\n" << indent(level + 2) << printArgDef(&arg); 
+        }
+        strStream << ")";
+        
+        // Return Type
+        strStream << "\n" << indent(level + 1) << "(Returns " << printNode(node->returnType.get()) << ")";
+        
+        // Body (Block is a single shared_ptr member, not a vector)
+        strStream << "\n" << indent(level + 1) << "(Body";
+        if (node->body) {
+            strStream << printBlock(node->body.get(), level + 1);
+        }
+        strStream << ")";
+        strStream << ")";
+        return strStream.str();
+    }
+
+    // --- Statement Printers ---
+
+    std::string printVarDecl(const ast::VarDeclaration* node) {
+        std::stringstream strStream ;
+        strStream << "(VarDecl (IDs";
+        for (const auto& id : node->names) strStream << " " << id;
+        strStream << ") " << printNode(node->type.get()) << ")"; // Used 'type' instead of 'typeRef'
+        return strStream.str();
+    }
+
+    std::string printExprStmt(const ast::ExpressionStatement* node,int level) {
+        return "(ExprStmt \n"+indent(level)+"|"+indent(1)+"|--"+ printNode(node->expression.get()) + ")";
+    }
+
+    std::string printIfStmt(const ast::IfStatement* node, int level) {
+        std::stringstream strStream ;
+        strStream << "(If\n" << indent(level + 1) << "(Cond " << printNode(node->condition.get()) << ")";
+        
+        strStream << "\n" << indent(level + 1) << "(Then";
+        strStream << printBlock(node->thenBlock.get(), level + 1);
+        strStream << ")";
+
+        if (node->elseBlock) {
+            strStream << "\n" << indent(level + 1) << "(Else";
+            strStream << printBlock(node->elseBlock.get(), level + 1);
+            strStream << ")";
+        }
+        strStream << ")";
+        return strStream.str();
+    }
+    
+    std::string printWhileStmt(const ast::WhileStatement* node, int level) {
+        std::stringstream strStream ;
+        strStream << "(While\n" << indent(level + 1) << "(Cond " << printNode(node->condition.get()) << ")";
+        strStream << "\n" << indent(level + 1) << "(Body";
+        strStream << printBlock(node->body.get(), level + 1);
+        strStream << "))";
+        return strStream.str();
+    }
+
+    std::string printDoStmt(const ast::DoLoopStatement* node, int level) {
+        std::stringstream strStream ;
+        strStream << "(DoLoop " << (node->isUntil ? "UNTIL" : "WHILE");
+        strStream << "\n" << indent(level + 1) << "(Cond " << printNode(node->condition.get()) << ")";
+        strStream << "\n" << indent(level + 1) << "(Body";
+        strStream << printBlock(node->body.get(), level + 1);
+        strStream << "))";
+        return strStream.str();
+    }
+
+    // --- Expression Printers ---
+    
+    std::string printVarRef(const ast::VarReferenceExpression* node) {
+        return "(VarRef " + node->identifier + ")";
+    }
+
+    std::string printLiteral(const ast::LiteralExpression* node) {
+        std::stringstream strStream;
+        strStream << "(Literal ";
+
+        // Use std::visit to handle the C++ std::variant in LiteralExpression::value
+        std::visit([&strStream](auto&& arg) {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (std::is_same_v<T, bool>)
+                strStream << (arg ? "bool TRUE" : "bool FALSE");
+            else if constexpr (std::is_same_v<T, long long> || std::is_same_v<T, unsigned long long>)
+                strStream << "num " << arg;
+            else if constexpr (std::is_same_v<T, std::string>)
+                strStream << "str \"" << arg << "\"";
+            else
+                strStream << "unknown";
+        }, node->value);
+        
+        strStream << ")";
+        return strStream.str();
+    }
+
+    std::string printType(const ast::Type* node) {
+        std::string kind;
+        if (node->kind == ast::BuiltinTypeKind::Custom) {
+            kind = node->customTypeName;
+        } else {
+            kind = builtinTypeToString(node->kind);
+        }
+        
+        std::string arr = node->isArray ? "[]" : "";
+        return std::string("(Type ") + kind + arr + ")";
+    }
+
+    std::string printBinaryOp(const ast::BinaryExpression* node) {
+        return "(BinaryOp \n" + binaryOpToString(node->op) + " " + printNode(node->left.get()) + " " + printNode(node->right.get()) + ")";
+    }
+
+    std::string printUnaryOp(const ast::UnaryExpression* node) {
+        return "(UnaryOp " + unaryOpToString(node->op) + " " + printNode(node->operand.get()) + ")";
+    }
+
+    std::string printCall(const ast::FunctionCallExpression* node) {
+        std::stringstream strStream ;
+        strStream << "(Call " << node->functionName << " (Args";
+        for (const auto& arg : node->arguments) {
+            strStream << " " << printNode(arg.get());
+        }
+        strStream << "))";
+        return strStream.str();
+    }
+
+public:
+    std::string toString(const std::shared_ptr<ast::SourceFile> root) {
+        if (!root) return "(Empty AST)";
+        return printNode(root.get());
+    }
+};
+
+// --- Operator/Enum Mapping Helper Functions (Needed in a separate .cpp or header) ---
+// Note: These must be defined somewhere for the ASTPrinter to compile correctly.
+
+std::string binaryOpToString(ast::BinaryOp op) {
+    switch (op) {
+        case ast::BinaryOp::Add: return "+";
+        case ast::BinaryOp::Sub: return "-";
+        case ast::BinaryOp::Mul: return "*";
+        case ast::BinaryOp::Div: return "/";
+        case ast::BinaryOp::Equal: return "==";
+        case ast::BinaryOp::NotEqual: return "!=";
+        case ast::BinaryOp::Less: return "<";
+        case ast::BinaryOp::Greater: return ">";
+        case ast::BinaryOp::LogicAnd: return "&&";
+        case ast::BinaryOp::LogicOr: return "||";
+        default: return "??";
+    }
+}
+
+std::string unaryOpToString(ast::UnaryOp op) {
+    switch (op) {
+        case ast::UnaryOp::Minus: return "-";
+        case ast::UnaryOp::Not: return "!";
+        case ast::UnaryOp::BitNot: return "~";
+        default: return "??";
+    }
+}
+
+std::string builtinTypeToString(ast::BuiltinTypeKind kind) {
+    switch(kind) {
+        case ast::BuiltinTypeKind::Bool: return "bool";
+        case ast::BuiltinTypeKind::Int: return "int";
+        case ast::BuiltinTypeKind::Long: return "long";
+        case ast::BuiltinTypeKind::String: return "string";
+        case ast::BuiltinTypeKind::Void: return "void";
+        default: return "??";
+    }
+}

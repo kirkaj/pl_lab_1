@@ -1,0 +1,47 @@
+#include <antlr4-runtime.h>
+#include "practicumGrammarLexer.h"
+#include "practicumGrammarParser.h"
+#include "ASTBuilder.h"
+#include "ASTPrinter.h"
+#include <iostream>
+
+int main(int argc, const char* argv[]) {
+    std::string code = R"(
+        function main(ed as int) as int
+            dim x, y, c as int;
+            x = false || true && false || false
+            y = 20
+            c = x + y
+            if x < y then
+                print("x is smaller")
+            else
+                print("x is bigger")
+            end if
+        end function
+    )";
+
+    antlr4::ANTLRInputStream input(code);
+    practicumGrammarLexer lexer(&input);
+    antlr4::CommonTokenStream tokens(&lexer);
+    practicumGrammarParser parser(&tokens);
+
+    practicumGrammarParser::SourceContext* tree = parser.source();
+    //std::string treeModel=tree->toStringTree(&parser);
+    //std::cout<<treeModel<<std::endl;
+
+    ASTBuilder builder;
+    std::any astAny = builder.visitSource(tree);
+
+    try {
+        auto sourceFile = std::any_cast<std::shared_ptr<ast::SourceFile>>(astAny);
+        std::cout << "Successfully built AST. Found " << sourceFile->functions.size() << " functions." << std::endl;
+        
+        ASTPrinter treePrinter;
+        std::cout<<treePrinter.toString(sourceFile)<<std::endl;
+
+    } catch (const std::bad_any_cast& e) {
+        std::cerr << "Failed to cast AST root." << std::endl;
+    }
+
+    return 0;
+}

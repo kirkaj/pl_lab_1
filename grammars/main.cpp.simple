@@ -1,0 +1,46 @@
+#include <iostream>
+#include <antlr4-runtime.h>
+#include "practicumGrammarLexer.h"
+#include "practicumGrammarParser.h"
+
+int main() {
+    // 1. Input Code
+    std::string code = "false || true && false || false";
+
+    // 2. Setup Pipeline (Standard Boilerplate)
+    antlr4::ANTLRInputStream input(code);
+    practicumGrammarLexer lexer(&input);
+    antlr4::CommonTokenStream tokens(&lexer);
+    practicumGrammarParser parser(&tokens);
+
+    tokens.fill();
+
+    // 4. Iterate and print
+    // getTokens() returns a std::vector<Token*>
+ auto vocabulary = lexer.getVocabulary();
+
+for (auto token : tokens.getTokens()) {
+    std::string text = token->getText();
+    std::string typeName = std::string(vocabulary.getSymbolicName(token->getType()));
+    
+    std::cout << "Text: [" << text << "] is a " << typeName << std::endl;
+}
+
+    // 3. Parse! (Automatic Validation)
+    // calling .source() triggers the parsing rule defined in your grammar
+    practicumGrammarParser::SourceContext* tree = parser.source(); 
+
+    // 4. Feature: Syntax Tree Visualization (LISP style string)
+    // This prints: (source (sourceItem (funcDef function (funcSignature test ( )) end function)))
+    std::cout << "Tree structure: " << tree->toStringTree(&parser) << std::endl;
+
+    // 5. Feature: Direct Data Access
+    // We know 'source' has 'sourceItem', which has 'funcDef'.
+    if (!tree->sourceItem().empty()) {
+        auto funcDef = tree->sourceItem(0)->funcDef();
+        auto name = funcDef->funcSignature()->IDENTIFIER()->getText();
+        std::cout << "Found function: " << name << std::endl;
+    }
+
+    return 0;
+}

@@ -1,0 +1,35 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build C++ Parser",
+            "type": "shell",
+            "command": "g++",
+            "args": [
+                "-std=c++17",
+                "-o",
+                "parser",
+                "main.cpp",
+                "ASTBuilder.cpp",
+                "ASTPrinter.cpp",
+                "practicumGrammar*.cpp",
+                "-I/usr/local/include/antlr4-runtime",
+                "-L/usr/local/lib",
+                "-lantlr4-runtime",
+                "-Wl,-rpath,/usr/local/lib"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": "$gcc",
+            // *** Added property for debugging ***
+            "detail": "Compiler flags and linking for parser",
+            "isBackground": false 
+            // ***********************************
+        }
+    ]
+}

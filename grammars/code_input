@@ -1,0 +1,11 @@
+function main(ed as int) as int
+	dim x, y, c as int
+	x = false || true && false || false;
+	y = 20;
+	c = x + y;
+	if x < y then
+	print("x is smaller");
+	else
+	print("x is bigger");
+	end if
+end function
